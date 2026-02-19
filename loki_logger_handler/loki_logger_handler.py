@@ -32,8 +32,8 @@ class LokiLoggerHandler(logging.Handler):
         enable_structured_loki_metadata=False,
         loki_metadata=None,
         loki_metadata_keys=None,
-        **kwargs
-
+        insecure_ssl_verify=True,
+        **kwargs,
     ):
         """
         Initialize the LokiLoggerHandler object.
@@ -66,7 +66,9 @@ class LokiLoggerHandler(logging.Handler):
             console_handler = logging.StreamHandler()
             self.debug_logger.addHandler(console_handler)
 
-        self.request = LokiRequest(url, **kwargs)
+        self.request = LokiRequest(
+            url, insecure_ssl_verify=insecure_ssl_verify, **kwargs
+        )
 
         self.buffer = queue.Queue()
         self.flush_thread = threading.Thread(target=self._flush)
@@ -83,7 +85,9 @@ class LokiLoggerHandler(logging.Handler):
         self.error = False
         self.enable_structured_loki_metadata = enable_structured_loki_metadata
         self.loki_metadata = loki_metadata
-        self.loki_metadata_keys = loki_metadata_keys if loki_metadata_keys is not None else []
+        self.loki_metadata_keys = (
+            loki_metadata_keys if loki_metadata_keys is not None else []
+        )
 
     def emit(self, record):
         """
@@ -96,7 +100,7 @@ class LokiLoggerHandler(logging.Handler):
             formatted_record, log_loki_metadata = self.formatter.format(record)
             self._put(formatted_record, log_loki_metadata)
         except Exception as e:
-             self.handle_unexpected_error(e)
+            self.handle_unexpected_error(e)
 
     def _flush(self):
         """
@@ -106,7 +110,6 @@ class LokiLoggerHandler(logging.Handler):
         atexit.register(self._send)
 
         while True:
-
             # Wait until flush_event is set or timeout elapses
             self.flush_event.wait(timeout=self.timeout)
 
@@ -119,8 +122,6 @@ class LokiLoggerHandler(logging.Handler):
                 except Exception as e:
                     self.handle_unexpected_error(e)
 
-
-
     def _send(self):
         """
         Send the buffered logs to the Loki server.
@@ -130,8 +131,9 @@ class LokiLoggerHandler(logging.Handler):
         while not self.buffer.empty():
             log = self.buffer.get()
             if log.key not in temp_streams:
-                stream = Stream(log.labels, self.loki_metadata,
-                                self.message_in_json_format)
+                stream = Stream(
+                    log.labels, self.loki_metadata, self.message_in_json_format
+                )
                 temp_streams[log.key] = stream
 
             temp_streams[log.key].append_value(log.line, log.loki_metadata)
@@ -141,8 +143,7 @@ class LokiLoggerHandler(logging.Handler):
             try:
                 self.request.send(streams.serialize())
             except requests.RequestException as e:
-                 self.handle_unexpected_error(e)
-
+                self.handle_unexpected_error(e)
 
     def write(self, message):
         """
@@ -212,7 +213,6 @@ class LokiLoggerHandler(logging.Handler):
         for key in keys_to_delete:
             del log_record[key]
 
-
     def handle_unexpected_error(self, e):
         """
         Handles unexpected errors by logging them and setting the error flag.
@@ -224,9 +224,9 @@ class LokiLoggerHandler(logging.Handler):
             None
         """
         if self.enable_self_errors:
-            self.debug_logger.error(
-                            "Unexpected error: %s", e, exc_info=True)
+            self.debug_logger.error("Unexpected error: %s", e, exc_info=True)
         self.error = True
+
 
 class LogLine:
     """
